@@ -22,8 +22,14 @@ window.PasspointsTranslations = {
     createSequence: "Crea tu secuencia",
     repeatSequence: "Repite tu secuencia",
     sequencePrompt: "Selecciona exactamente cinco puntos.",
-    toleranceLabel: "Tolerancia adaptativa",
-    toleranceHint: "La tolerancia se ajusta automáticamente durante las confirmaciones.",
+    toleranceMethod: "Método de tolerancia",
+    toleranceMethodHint:
+      "Elige si quieres ajustar la tolerancia automáticamente o definirla tú.",
+    adaptiveTolerance: "Automática",
+    manualTolerance: "Manual",
+    toleranceRadius: "Radio de tolerancia",
+    toleranceRadiusHint:
+      "Selecciona un radio entre 5 y 30 píxeles. Los puntos deben estar separados por más del doble del radio.",
     selectionHint:
       "Primero selecciona una imagen y después marca cinco lugares en el orden que prefieras.",
     repeatSequenceHint:
@@ -160,6 +166,10 @@ window.PasspointsTranslations = {
     passwordConfirmationAdaptiveStart: "Secuencia guardada. Repítela dos veces para adaptar automáticamente la tolerancia.",
     passwordConfirmationAdaptiveProgress: "Bien. Repítela {n} veces más; la tolerancia se está ajustando a tus puntos.",
     passwordConfirmationAdaptiveRetry: "La secuencia no coincidió y la racha se reinició. Repítela correctamente {n} veces; la tolerancia se ajustará durante las confirmaciones.",
+    passwordConfirmationManualProgress:
+      "Bien. Repítela {n} veces más; se conservará el radio de tolerancia que elegiste.",
+    passwordConfirmationManualRetry:
+      "La secuencia no coincidió y la racha se reinició. Repítela correctamente {n} veces; se mantendrá el radio que elegiste.",
     changePassword: "Cambiar contraseña",
     passwordConfirmationButton: "Continuar",
     pointsTooClose: "Los puntos están demasiado cerca. Sepáralos más para que sus zonas de tolerancia no se superpongan.",
@@ -228,8 +238,14 @@ window.PasspointsTranslations = {
     createSequence: "Create your sequence",
     repeatSequence: "Repeat your sequence",
     sequencePrompt: "Select exactly five points.",
-    toleranceLabel: "Adaptive tolerance",
-    toleranceHint: "Tolerance adapts automatically during confirmation.",
+    toleranceMethod: "Tolerance method",
+    toleranceMethodHint:
+      "Choose whether to adjust tolerance automatically or set it yourself.",
+    adaptiveTolerance: "Automatic",
+    manualTolerance: "Manual",
+    toleranceRadius: "Tolerance radius",
+    toleranceRadiusHint:
+      "Choose a radius between 5 and 30 pixels. Points must be farther apart than twice the radius.",
     selectionHint:
       "First select an image and then mark five places in the order you prefer.",
     repeatSequenceHint: "Select the same five points in the same order.",
@@ -409,6 +425,10 @@ window.PasspointsTranslations = {
     passwordConfirmationAdaptiveStart: "Sequence saved. Repeat it twice to automatically adapt the tolerance.",
     passwordConfirmationAdaptiveProgress: "Good. Repeat it {n} more times; the tolerance is adapting to your points.",
     passwordConfirmationAdaptiveRetry: "The sequence did not match and the streak was reset. Repeat it correctly {n} times; the tolerance will adapt during confirmation.",
+    passwordConfirmationManualProgress:
+      "Good. Repeat it {n} more times; your chosen tolerance radius will stay fixed.",
+    passwordConfirmationManualRetry:
+      "The sequence did not match and the streak was reset. Repeat it correctly {n} times; your chosen radius will stay fixed.",
     changePassword: "Change password",
     passwordConfirmationButton: "Continue",
     pointsTooClose: "The points are too close. Move them farther apart so their tolerance areas do not overlap.",

@@ -84,12 +84,18 @@ async function registerAccount(
   points,
   confirmationPoints = null,
   repetitionCount = null,
+  toleranceMode = "adaptive",
+  toleranceRadius = null,
 ) {
   const payload = {
     username,
     email,
     ...authPayload(image, points),
+    tolerance_mode: toleranceMode,
   };
+  if (toleranceMode === "manual") {
+    payload.tolerance_radius = toleranceRadius;
+  }
   if (confirmationPoints && confirmationPoints.length > 0) {
     payload.confirmation_points = confirmationPoints;
   }

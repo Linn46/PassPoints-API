@@ -18,6 +18,9 @@ class RegistrationDraft(Base):
     image_height: Mapped[int] = mapped_column(Integer, nullable=False)
     verifier: Mapped[str | None] = mapped_column(Text, nullable=True)
     tolerance_radius: Mapped[int] = mapped_column(Integer, nullable=False)
+    tolerance_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="adaptive", server_default="adaptive"
+    )
     max_successful_deviation: Mapped[float] = mapped_column(
         Float, default=0, server_default="0", nullable=False
     )

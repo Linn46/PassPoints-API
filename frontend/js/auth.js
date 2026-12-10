@@ -20,6 +20,17 @@ function initializeAuth({ onAuthenticated }) {
   const registerTab = document.getElementById("register-tab");
   const loginTab = document.getElementById("login-tab");
   const weakPatterns = document.getElementById("weak-patterns");
+  const toleranceControls = document.getElementById("tolerance-controls");
+  const toleranceModeInputs = Array.from(
+    document.querySelectorAll(".tolerance-mode-input"),
+  );
+  const manualToleranceControls = document.getElementById(
+    "manual-tolerance-controls",
+  );
+  const toleranceRadiusInput = document.getElementById("tolerance-radius");
+  const toleranceRadiusValue = document.getElementById(
+    "tolerance-radius-value",
+  );
   const analyzeButton = document.getElementById("analyze-button");
   const analyzeLabel = document.getElementById("analyze-label");
   const analyzeSpinner = document.getElementById("analyze-spinner");
@@ -118,6 +129,7 @@ function initializeAuth({ onAuthenticated }) {
     },
   };
   let mode = "register";
+  let toleranceMode = "adaptive";
   let pending = false;
   let analysisResult = null;
   let analysisKey = "";
@@ -126,17 +138,41 @@ function initializeAuth({ onAuthenticated }) {
   let lastConfirmation = null;
   let registrationCancellation = null;
 
+  function selectedToleranceRadius() {
+    return Number(toleranceRadiusInput.value);
+  }
+  function updateToleranceControls() {
+    const isRegistrationSetup = mode === "register" && !registrationId;
+    toleranceControls.hidden = !isRegistrationSetup;
+    manualToleranceControls.hidden = toleranceMode !== "manual";
+    toleranceModeInputs.forEach((input) => {
+      input.checked = input.value === toleranceMode;
+      input.disabled = pending || !isRegistrationSetup;
+    });
+    toleranceRadiusInput.disabled = pending || !isRegistrationSetup;
+    toleranceRadiusValue.textContent = `${selectedToleranceRadius()} px`;
+  }
+  function dispatchAuthenticationModeChanged(repeating) {
+    document.dispatchEvent(
+      new CustomEvent("authentication-mode-changed", {
+        detail: {
+          mode,
+          repeating,
+          toleranceMode,
+          toleranceRadius: selectedToleranceRadius(),
+        },
+      }),
+    );
+  }
+
   function updateUIForStep(resetSelection = true) {
     const title = document.querySelector('[data-i18n="createSequence"]');
     const count = document.getElementById("point-count");
     restartPasswordButton.hidden = !registrationId;
     const isRepeatingPassword = mode === "register" && Boolean(registrationId);
     passwordStageStatus.hidden = !registrationId;
-    document.dispatchEvent(
-      new CustomEvent("authentication-mode-changed", {
-        detail: { mode, repeating: isRepeatingPassword },
-      }),
-    );
+    updateToleranceControls();
+    dispatchAuthenticationModeChanged(isRepeatingPassword);
 
     analysisMethodSelector.hidden = mode !== "register" || isRepeatingPassword;
     analyzeButton.hidden = mode !== "register" || isRepeatingPassword;
@@ -215,8 +251,10 @@ function initializeAuth({ onAuthenticated }) {
   function persistAuthProgress() {
     if (restoringProgress) return;
     const progress = {
-      version: 3,
+      version: 4,
       mode,
+      toleranceMode,
+      toleranceRadius: selectedToleranceRadius(),
       username: usernameInput.value,
       email: emailInput.value,
       imageId: getImageData().id,
@@ -244,7 +282,7 @@ function initializeAuth({ onAuthenticated }) {
       sessionStorage.removeItem(AUTH_PROGRESS_KEY);
       return;
     }
-    if (!progress || ![1, 2, 3].includes(progress.version)) {
+    if (!progress || ![1, 2, 3, 4].includes(progress.version)) {
       sessionStorage.removeItem(AUTH_PROGRESS_KEY);
       return;
     }
@@ -259,6 +297,16 @@ function initializeAuth({ onAuthenticated }) {
         analysisMethodInputs.forEach((input) => {
           input.checked = progress.methods.includes(input.value);
         });
+      }
+
+      toleranceMode =
+        progress.toleranceMode === "manual" ? "manual" : "adaptive";
+      if (
+        Number.isInteger(progress.toleranceRadius) &&
+        progress.toleranceRadius >= 5 &&
+        progress.toleranceRadius <= 30
+      ) {
+        toleranceRadiusInput.value = String(progress.toleranceRadius);
       }
 
       const restoredMode = progress.mode === "login" ? "login" : "register";
@@ -397,11 +445,8 @@ function initializeAuth({ onAuthenticated }) {
     }
     mode = nextMode;
     const registering = mode === "register";
-    document.dispatchEvent(
-      new CustomEvent("authentication-mode-changed", {
-        detail: { mode, repeating: Boolean(registrationId) },
-      }),
-    );
+    updateToleranceControls();
+    dispatchAuthenticationModeChanged(Boolean(registrationId));
     if (modeChanged) {
       clearTimeout(loginImageTimer);
       loginImageRequestId += 1;
@@ -472,6 +517,7 @@ function initializeAuth({ onAuthenticated }) {
   }
   function setPending(value, action) {
     pending = value;
+    updateToleranceControls();
     setPointSelectionLocked(value);
     setImageSelectionLocked(value);
     analyzeSpinner.hidden = !(value && action === "analysis");
@@ -758,6 +804,8 @@ function initializeAuth({ onAuthenticated }) {
             points,
             null,
             3,
+            toleranceMode,
+            toleranceMode === "manual" ? selectedToleranceRadius() : null,
           );
           registrationId = progress.registration_id;
           consecutiveSuccesses = progress.consecutive_successes;
@@ -871,11 +919,16 @@ function initializeAuth({ onAuthenticated }) {
   function showConfirmationFeedback(attemptCorrect, successes) {
     lastConfirmation = { attemptCorrect };
     const remaining = attemptCorrect ? 3 - successes : 3;
-    const message = attemptCorrect
-      ? remaining === 2
-        ? t("passwordConfirmationAdaptiveStart")
-        : t("passwordConfirmationAdaptiveProgress", { n: remaining })
-      : t("passwordConfirmationAdaptiveRetry", { n: remaining });
+    const message =
+      toleranceMode === "manual"
+        ? attemptCorrect
+          ? t("passwordConfirmationManualProgress", { n: remaining })
+          : t("passwordConfirmationManualRetry", { n: remaining })
+        : attemptCorrect
+          ? remaining === 2
+            ? t("passwordConfirmationAdaptiveStart")
+            : t("passwordConfirmationAdaptiveProgress", { n: remaining })
+          : t("passwordConfirmationAdaptiveRetry", { n: remaining });
     passwordStageStatus.textContent = message;
     passwordStageStatus.hidden = false;
   }
@@ -920,6 +973,21 @@ function initializeAuth({ onAuthenticated }) {
     persistAuthProgress();
     updateButtons();
   });
+  toleranceModeInputs.forEach((input) => {
+    input.addEventListener("change", () => {
+      toleranceMode = input.value;
+      updateToleranceControls();
+      dispatchAuthenticationModeChanged(false);
+      persistAuthProgress();
+      updateButtons();
+    });
+  });
+  toleranceRadiusInput.addEventListener("input", () => {
+    updateToleranceControls();
+    dispatchAuthenticationModeChanged(false);
+    persistAuthProgress();
+    updateButtons();
+  });
   authForm.addEventListener("submit", submitAuth);
   analyzeButton.addEventListener("click", runRegistrationAnalysis);
   document
@@ -957,6 +1025,14 @@ function initializeAuth({ onAuthenticated }) {
     "cancel-registration-progress",
     resetRegistrationProgress,
   );
+  document.addEventListener("reset-auth-tolerance-settings", () => {
+    toleranceMode = "adaptive";
+    toleranceRadiusInput.value = "10";
+    updateToleranceControls();
+    dispatchAuthenticationModeChanged(Boolean(registrationId));
+    persistAuthProgress();
+    updateButtons();
+  });
   document.addEventListener("image-loaded", () => {
     invalidateAnalysis();
     persistAuthProgress();
@@ -1029,6 +1105,7 @@ function resetAuth() {
   document.dispatchEvent(new CustomEvent("cancel-registration-progress"));
   const form = document.getElementById("auth-form");
   form.reset();
+  document.dispatchEvent(new CustomEvent("reset-auth-tolerance-settings"));
   document.getElementById("clear-points").click();
   document.getElementById("register-tab").click();
   document.getElementById("request-feedback").hidden = true;

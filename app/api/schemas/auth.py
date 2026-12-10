@@ -1,7 +1,13 @@
 import re
 from datetime import datetime
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.core.config.image_parameters import is_supported_image_size
+from app.application.passpoints.method import (
+    MAX_TOLERANCE_RADIUS,
+    MIN_TOLERANCE_RADIUS,
+)
 
 _EMAIL_PATTERN = re.compile(
     r"[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*"
@@ -34,6 +40,12 @@ class RegisterRequest(BaseModel):
     image_width: int = Field(gt=0)
     image_height: int = Field(gt=0)
     points: list[PointInput] = Field(min_length=5, max_length=5)
+    tolerance_mode: Literal["adaptive", "manual"] = "adaptive"
+    tolerance_radius: int | None = Field(
+        default=None,
+        ge=MIN_TOLERANCE_RADIUS,
+        le=MAX_TOLERANCE_RADIUS,
+    )
     confirmation_points: list[list[PointInput]] | None = Field(
         default=None, min_length=2, max_length=2
     )
@@ -69,6 +81,10 @@ class RegisterRequest(BaseModel):
             raise ValueError("Points must be inside the image.")
         if len({(p.x, p.y) for p in self.points}) != 5:
             raise ValueError("The five points must be unique.")
+        if self.tolerance_mode == "manual" and self.tolerance_radius is None:
+            raise ValueError("Manual tolerance requires a radius between 5 and 30.")
+        if self.tolerance_mode == "adaptive" and self.tolerance_radius is not None:
+            raise ValueError("Adaptive tolerance must not include a manual radius.")
         if self.confirmation_points is None and self.repetition_count is None:
             raise ValueError("Password confirmation is required.")
         if self.confirmation_points is not None:

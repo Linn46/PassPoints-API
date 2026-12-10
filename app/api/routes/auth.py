@@ -92,6 +92,8 @@ def register(
                     [(point.x, point.y) for point in confirmation]
                     for confirmation in request.confirmation_points
                 ],
+                request.tolerance_mode,
+                request.tolerance_radius,
             )
         else:
             progress = service.start_registration(
@@ -101,6 +103,8 @@ def register(
                 request.image_width,
                 request.image_height,
                 points,
+                request.tolerance_mode,
+                request.tolerance_radius,
             )
     except DuplicateAccountError as error:
         raise HTTPException(409, "Username or email already registered.") from error

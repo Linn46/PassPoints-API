@@ -22,6 +22,9 @@ class GraphicalPassword(Base):
     verifier: Mapped[str] = mapped_column(Text)
     encrypted_points: Mapped[str | None] = mapped_column(Text, nullable=True)
     tolerance_radius: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    tolerance_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="adaptive", server_default="adaptive"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
