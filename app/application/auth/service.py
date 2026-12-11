@@ -12,7 +12,12 @@ from app.application.auth.tokens import (
     TokenConfigurationError,
     create_access_token,
 )
-from app.application.passpoints.method import DEFAULT_TOLERANCE_RADIUS, Passpoints
+from app.application.passpoints.method import (
+    DEFAULT_TOLERANCE_RADIUS,
+    MAX_TOLERANCE_RADIUS,
+    MIN_TOLERANCE_RADIUS,
+    Passpoints,
+)
 from app.core.config.settings import settings
 from app.domain.point import Point
 from app.infrastructure.database.models.graphical_password import GraphicalPassword
@@ -59,6 +64,31 @@ class AuthService:
         self._credentials = GraphicalPasswordRepository(session)
         self._token_secret = settings.auth_token_secret if token_secret is None else token_secret
 
+    @staticmethod
+    def _registration_tolerance(
+        tolerance_mode: str, tolerance_radius: int | None
+    ) -> int:
+        if tolerance_mode == "adaptive":
+            if tolerance_radius is not None:
+                raise InvalidSelectionError(
+                    "Adaptive tolerance must not include a manual radius."
+                )
+            return DEFAULT_TOLERANCE_RADIUS
+        if tolerance_mode != "manual":
+            raise InvalidSelectionError("Unknown tolerance mode.")
+        if (
+            not isinstance(tolerance_radius, int)
+            or isinstance(tolerance_radius, bool)
+        ):
+            raise InvalidSelectionError(
+                "Manual tolerance must be between 5 and 30 pixels."
+            )
+        if not MIN_TOLERANCE_RADIUS <= tolerance_radius <= MAX_TOLERANCE_RADIUS:
+            raise InvalidSelectionError(
+                "Manual tolerance must be between 5 and 30 pixels."
+            )
+        return tolerance_radius
+
     def start_registration(
         self,
         username: str,
@@ -67,6 +97,8 @@ class AuthService:
         image_width: int,
         image_height: int,
         points: list[tuple[float, float]],
+        tolerance_mode: str = "adaptive",
+        tolerance_radius: int | None = None,
     ) -> RegistrationProgress:
         pending_draft = self._session.scalar(
             select(RegistrationDraft.id).where(
@@ -87,13 +119,16 @@ class AuthService:
             raise TokenConfigurationError(
                 "AUTH_TOKEN_SECRET must contain at least 32 bytes."
             )
+        initial_tolerance_radius = self._registration_tolerance(
+            tolerance_mode, tolerance_radius
+        )
         try:
             verifier = Passpoints.create_credential(
                 image_id,
                 image_width,
                 image_height,
                 points,
-                DEFAULT_TOLERANCE_RADIUS,
+                initial_tolerance_radius,
             )
             encrypted_points = Passpoints.encrypt_points(
                 image_id,
@@ -101,12 +136,12 @@ class AuthService:
                 image_height,
                 points,
                 self._token_secret,
-                DEFAULT_TOLERANCE_RADIUS,
+                initial_tolerance_radius,
             )
         except InvalidSelectionError:
             raise
         except ValueError as error:
-            raise InvalidSelectionError from error
+            raise InvalidSelectionError(str(error)) from error
 
         self._validate_password_strength(image_width, image_height, points)
         draft = RegistrationDraft(
@@ -116,7 +151,8 @@ class AuthService:
             image_width=image_width,
             image_height=image_height,
             verifier=verifier,
-            tolerance_radius=DEFAULT_TOLERANCE_RADIUS,
+            tolerance_radius=initial_tolerance_radius,
+            tolerance_mode=tolerance_mode,
             encrypted_points=encrypted_points,
             consecutive_successes=1,
             attempt_count=1,
@@ -150,6 +186,8 @@ class AuthService:
         image_height: int,
         points: list[tuple[float, float]],
         confirmation_points: list[list[tuple[float, float]]],
+        tolerance_mode: str = "adaptive",
+        tolerance_radius: int | None = None,
     ) -> RegistrationProgress:
         pending_draft = self._session.scalar(
             select(RegistrationDraft.id).where(
@@ -170,13 +208,16 @@ class AuthService:
             raise TokenConfigurationError(
                 "AUTH_TOKEN_SECRET must contain at least 32 bytes."
             )
+        initial_tolerance_radius = self._registration_tolerance(
+            tolerance_mode, tolerance_radius
+        )
         try:
             starting_verifier = Passpoints.create_credential(
                 image_id,
                 image_width,
                 image_height,
                 points,
-                DEFAULT_TOLERANCE_RADIUS,
+                initial_tolerance_radius,
             )
             starting_encrypted_points = Passpoints.encrypt_points(
                 image_id,
@@ -184,10 +225,10 @@ class AuthService:
                 image_height,
                 points,
                 self._token_secret,
-                DEFAULT_TOLERANCE_RADIUS,
+                initial_tolerance_radius,
             )
             max_deviation = 0.0
-            tolerance_radius = DEFAULT_TOLERANCE_RADIUS
+            final_tolerance_radius = initial_tolerance_radius
             for confirmation in confirmation_points:
                 measured = Passpoints.measure_repetition_deviations(
                     image_id,
@@ -196,7 +237,7 @@ class AuthService:
                     confirmation,
                     starting_verifier,
                     starting_encrypted_points,
-                    DEFAULT_TOLERANCE_RADIUS,
+                    initial_tolerance_radius,
                     self._token_secret,
                 )
                 if measured is None:
@@ -207,16 +248,28 @@ class AuthService:
                 max_safe_radius = Passpoints.max_safe_tolerance_radius(
                     reference_points
                 )
-                if any(deviation > max_safe_radius for deviation in deviations):
+                max_allowed_deviation = (
+                    initial_tolerance_radius
+                    if tolerance_mode == "manual"
+                    else max_safe_radius
+                )
+                if any(
+                    deviation > max_allowed_deviation for deviation in deviations
+                ):
                     raise InvalidSelectionError(
                         "The graphical password must be repeated consistently two more times."
                     )
                 max_deviation = max(max_deviation, max(deviations))
-            tolerance_radius = Passpoints.estimate_tolerance_radius(
-                max_deviation, points
-            )
+            if tolerance_mode == "adaptive":
+                final_tolerance_radius = Passpoints.estimate_tolerance_radius(
+                    max_deviation, points
+                )
             verifier = Passpoints.create_credential(
-                image_id, image_width, image_height, points, tolerance_radius
+                image_id,
+                image_width,
+                image_height,
+                points,
+                final_tolerance_radius,
             )
             encrypted_points = Passpoints.encrypt_points(
                 image_id,
@@ -224,12 +277,12 @@ class AuthService:
                 image_height,
                 points,
                 self._token_secret,
-                tolerance_radius,
+                final_tolerance_radius,
             )
         except InvalidSelectionError:
             raise
         except ValueError as error:
-            raise InvalidSelectionError from error
+            raise InvalidSelectionError(str(error)) from error
 
         self._validate_password_strength(image_width, image_height, points)
         user = User(
@@ -245,7 +298,8 @@ class AuthService:
                 image_id=image_id,
                 verifier=verifier,
                 encrypted_points=encrypted_points,
-                tolerance_radius=tolerance_radius,
+                tolerance_radius=final_tolerance_radius,
+                tolerance_mode=tolerance_mode,
             )
         )
         try:
@@ -302,8 +356,13 @@ class AuthService:
             if reference_points
             else 0
         )
+        max_allowed_deviation = (
+            draft.tolerance_radius
+            if draft.tolerance_mode == "manual"
+            else max_safe_radius
+        )
         is_correct = bool(deviations) and all(
-            deviation <= max_safe_radius for deviation in deviations
+            deviation <= max_allowed_deviation for deviation in deviations
         )
         draft.consecutive_successes = (
             draft.consecutive_successes + 1 if is_correct else 0
@@ -334,9 +393,13 @@ class AuthService:
             ):
                 self._session.rollback()
                 raise DuplicateAccountError
-            tolerance_radius = Passpoints.estimate_tolerance_radius(
-                draft.max_successful_deviation,
-                reference_points,
+            tolerance_radius = (
+                Passpoints.estimate_tolerance_radius(
+                    draft.max_successful_deviation,
+                    reference_points,
+                )
+                if draft.tolerance_mode == "adaptive"
+                else draft.tolerance_radius
             )
             verifier = Passpoints.create_credential(
                 draft.image_id,
@@ -367,6 +430,7 @@ class AuthService:
                     verifier=verifier,
                     encrypted_points=encrypted_points,
                     tolerance_radius=tolerance_radius,
+                    tolerance_mode=draft.tolerance_mode,
                 )
             )
             draft.is_completed = True

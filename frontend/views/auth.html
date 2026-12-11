@@ -105,10 +105,80 @@
           data-i18n-aria-label="chooseImage"
         ></div>
       </div>
+      <section
+        id="tolerance-controls"
+        class="selection-section tolerance-controls"
+        aria-label="Método de tolerancia"
+        data-i18n-aria-label="toleranceMethod"
+      >
+        <div class="section-header method-header">
+          <div>
+            <span class="section-number">02</span>
+            <div>
+              <h2 data-i18n="toleranceMethod">Método de tolerancia</h2>
+              <p data-i18n="toleranceMethodHint">
+                Elige si quieres ajustar la tolerancia automáticamente o
+                definirla tú.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div
+          class="tolerance-mode-options"
+          role="radiogroup"
+          aria-label="Método de tolerancia"
+          data-i18n-aria-label="toleranceMethod"
+        >
+          <label class="tolerance-mode-option">
+            <input
+              class="tolerance-mode-input"
+              type="radio"
+              name="tolerance-mode"
+              value="adaptive"
+              checked
+            />
+            <span data-i18n="adaptiveTolerance">Automática</span>
+          </label>
+          <label class="tolerance-mode-option">
+            <input
+              class="tolerance-mode-input"
+              type="radio"
+              name="tolerance-mode"
+              value="manual"
+            />
+            <span data-i18n="manualTolerance">Manual</span>
+          </label>
+        </div>
+        <div id="manual-tolerance-controls" class="manual-tolerance-controls" hidden>
+          <label class="tolerance-radius-label" for="tolerance-radius">
+            <span data-i18n="toleranceRadius">Radio de tolerancia</span>
+            <output id="tolerance-radius-value" for="tolerance-radius"
+              >10 px</output
+            >
+          </label>
+          <input
+            id="tolerance-radius"
+            type="range"
+            min="5"
+            max="30"
+            step="1"
+            value="10"
+            aria-describedby="tolerance-radius-hint"
+          />
+          <p
+            id="tolerance-radius-hint"
+            class="tolerance-radius-hint"
+            data-i18n="toleranceRadiusHint"
+          >
+            Selecciona un radio entre 5 y 30 píxeles. Los puntos deben estar
+            separados por más del doble del radio.
+          </p>
+        </div>
+      </section>
       <div id="sequence-section" class="selection-section">
         <div class="section-header">
           <div>
-            <span class="section-number">02</span>
+            <span class="section-number">03</span>
             <div>
               <h2 data-i18n="createSequence">Crea tu secuencia</h2>
               <p data-i18n="sequencePrompt">
@@ -189,7 +259,7 @@
       >
         <div class="section-header method-header">
           <div>
-            <span class="section-number">03</span>
+            <span class="section-number">04</span>
             <div>
               <h2 data-i18n="analysisMethods">Métodos de análisis</h2>
               <p data-i18n="analysisMethodsHint">

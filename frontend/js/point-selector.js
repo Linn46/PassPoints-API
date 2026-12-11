@@ -3,6 +3,8 @@ const MAX_POINTS = 5;
 let pointSelectionLocked = false;
 let authenticationMode = "register";
 let repeatingPassword = false;
+let toleranceMode = "adaptive";
+let toleranceRadius = 10;
 
 function initializePointSelector() {
   const pointsLayer = document.getElementById("points-layer");
@@ -13,7 +15,12 @@ function initializePointSelector() {
   const pointFeedback = document.getElementById("point-feedback");
   function isTooClose(point, otherPoint) {
     if (authenticationMode !== "register" || repeatingPassword) return false;
-    return Math.hypot(point.x - otherPoint.x, point.y - otherPoint.y) <= 20;
+    const minimumDistance =
+      toleranceMode === "manual" ? toleranceRadius * 2 : 20;
+    return (
+      Math.hypot(point.x - otherPoint.x, point.y - otherPoint.y) <=
+      minimumDistance
+    );
   }
 
   function hasValidPointSpacing() {
@@ -118,8 +125,11 @@ function initializePointSelector() {
     const translations = window.PasspointsTranslations?.[language];
     pointFeedback.textContent =
       count === 5
-        ? translations?.pointFeedbackComplete ??
-          "Sequence complete. You can analyze it."
+        ? hasValidPointSpacing()
+          ? translations?.pointFeedbackComplete ??
+            "Sequence complete. You can analyze it."
+          : translations?.pointsTooClose ??
+            "The points are too close. Move them farther apart."
         : count === 0
           ? translations?.pointFeedbackWaiting ?? "No points selected yet."
             : 5 - count === 1
@@ -223,6 +233,9 @@ function initializePointSelector() {
   document.addEventListener("authentication-mode-changed", (event) => {
     authenticationMode = event.detail?.mode ?? "register";
     repeatingPassword = Boolean(event.detail?.repeating);
+    toleranceMode = event.detail?.toleranceMode ?? "adaptive";
+    toleranceRadius = event.detail?.toleranceRadius ?? 10;
+    renderPoints();
   });
   selectedImageElement.addEventListener("click", (event) => {
     if (

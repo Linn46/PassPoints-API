@@ -114,6 +114,7 @@ def test_registration_is_graphical_only_and_returns_authenticated_session(
         )
         assert credential is not None
         assert credential.image_id == "botanical-garden"
+        assert credential.tolerance_mode == "adaptive"
         assert credential.verifier.startswith("$argon2id$")
         assert user.password_hash == credential.verifier
 
@@ -148,6 +149,58 @@ def test_registration_adapts_and_persists_tolerance_for_login(
         ),
     )
     assert login.status_code == 200
+
+
+def test_manual_tolerance_is_used_through_staged_registration(
+    auth_client: tuple[TestClient, sessionmaker[Session]],
+) -> None:
+    client, factory = auth_client
+    registration_payload = payload()
+    registration_payload.pop("confirmation_points")
+    registration_payload.update(
+        repetition_count=3,
+        tolerance_mode="manual",
+        tolerance_radius=25,
+    )
+
+    response = client.post("/auth/register", json=registration_payload)
+    assert response.status_code == 201
+    registration_id = response.json()["registration_id"]
+
+    for offset in (16, 20):
+        confirmation = [
+            {"x": point["x"] + offset, "y": point["y"]} for point in POINTS
+        ]
+        response = client.post(
+            f"/auth/register/{registration_id}/repetitions",
+            json={"points": confirmation},
+        )
+        assert response.status_code == 200
+
+    with factory() as session:
+        credential = session.scalar(select(GraphicalPassword))
+        assert credential is not None
+        assert credential.tolerance_mode == "manual"
+        assert credential.tolerance_radius == 25
+
+    accepted_login = client.post(
+        "/auth/login",
+        json=login_payload(
+            points=[
+                {"x": point["x"] + 25, "y": point["y"]} for point in POINTS
+            ]
+        ),
+    )
+    rejected_login = client.post(
+        "/auth/login",
+        json=login_payload(
+            points=[
+                {"x": point["x"] + 26, "y": point["y"]} for point in POINTS
+            ]
+        ),
+    )
+    assert accepted_login.status_code == 200
+    assert rejected_login.status_code == 401
 
 
 def test_registration_rejects_non_matching_confirmation_attempts(

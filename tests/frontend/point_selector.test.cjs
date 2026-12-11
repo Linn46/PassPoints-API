@@ -276,3 +276,57 @@ test("login point selection is not constrained by a registration radius", () => 
 
   assert.equal(elements.get("point-count").textContent, "2/5");
 });
+
+test("manual tolerance expands the required registration point spacing", () => {
+  const elements = new Map(
+    [
+      "points-layer",
+      "point-count",
+      "clear-points",
+      "undo-point",
+      "selected-image",
+      "point-feedback",
+    ].map((id) => [id, createElement()]),
+  );
+  const listeners = new Map();
+  const document = {
+    getElementById: (id) => elements.get(id),
+    createElement,
+    addEventListener(type, listener) {
+      listeners.set(type, listener);
+    },
+    dispatchEvent(event) {
+      listeners.get(event.type)?.(event);
+    },
+  };
+  const context = vm.createContext({
+    document,
+    window: {},
+    CustomEvent: class CustomEvent {
+      constructor(type) {
+        this.type = type;
+      }
+    },
+    getImageData: () => ({ id: "test-image", width: 1920, height: 1080 }),
+    t: () => "Points are too close.",
+  });
+
+  vm.runInContext(selectorSource, context);
+  vm.runInContext("initializePointSelector()", context);
+  document.dispatchEvent({
+    type: "authentication-mode-changed",
+    detail: {
+      mode: "register",
+      repeating: false,
+      toleranceMode: "manual",
+      toleranceRadius: 30,
+    },
+  });
+
+  const image = elements.get("selected-image");
+  image.click({ clientX: 10, clientY: 10 });
+  image.click({ clientX: 12, clientY: 10 });
+
+  assert.equal(elements.get("point-count").textContent, "1/5");
+  assert.equal(elements.get("point-feedback").textContent, "Points are too close.");
+});
