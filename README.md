@@ -289,10 +289,10 @@ El flujo depende de la metodología seleccionada:
 - **DM/PEC/AEC:** cinco puntos distintos, cálculo de distancia media y métricas de envolvente convexa, y evaluación mediante los contrastes estadísticos calibrados para las resoluciones admitidas.
 
 Las dos metodologías mantienen criterios y resultados diferenciados; no se deben interpretar como una única secuencia de pruebas.
-        Evaluación de patrones
-                │
-                ▼
-         Resultado del análisis
+Evaluación de patrones
+│
+▼
+Resultado del análisis
 
 La aplicación trabaja con contraseñas formadas por exactamente cinco puntos.
 
@@ -377,7 +377,7 @@ Si la ejecución mediante Docker requiere variables de entorno, deben proporcion
 
 Para trabajar con el proyecto desde cero:
 
-```
+```bash
     cd passpoints-api
 
     python3 -m venv .venv
@@ -400,7 +400,7 @@ Para trabajar con el proyecto desde cero:
 
 En otra terminal, con el entorno virtual activado:
 
-```
+```bash
     python -m http.server 5500 -d frontend
 ```
 

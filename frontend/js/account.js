@@ -38,11 +38,6 @@ function initializeAccount(callbacks) {
       ? savedTheme
       : preferredTheme,
   );
-  document
-    .getElementById("theme-switch")
-    .addEventListener("change", (event) => {
-      applyTheme(event.currentTarget.checked ? "dark" : "light");
-    });
   trigger.addEventListener("click", () => setAccountMenuOpen(!accountMenuOpen));
   document.addEventListener("click", (event) => {
     if (accountMenuOpen && !mount.contains(event.target))
@@ -71,11 +66,19 @@ function initializeAccount(callbacks) {
   document
     .getElementById("account-logout")
     .addEventListener("click", accountCallbacks.onLogout);
-  document
-    .getElementById("account-dialog")
-    .addEventListener("click", (event) => {
-      if (event.target.closest("[data-close-account]")) closeAccountDialog();
-    });
+  document.getElementById("account-dialog").addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-account]")) closeAccountDialog();
+    const action = event.target.closest("[data-security-action]")?.dataset.securityAction;
+    if (action === "evaluate") {
+      Promise.resolve(accountCallbacks.onEvaluateSecurity?.()).then(() => {
+        if (!document.getElementById("account-dialog").hidden)
+          showAccountDialog("security");
+      });
+    } else if (action === "change") {
+      closeAccountDialog();
+      accountCallbacks.onChangePassword?.();
+    }
+  });
   updateThemeLabel();
 }
 
@@ -99,7 +102,7 @@ function updateAccountUser(user) {
   document.getElementById("account-panel-avatar").textContent = initial;
   document.getElementById("account-trigger-name").textContent = user.username;
   document.getElementById("account-name").textContent = user.username;
-  document.getElementById("account-email").textContent = user.email;
+  document.getElementById("account-email").textContent = user.email ?? "";
   updateThemeLabel();
 }
 
@@ -143,6 +146,7 @@ function showAccountDialog(action) {
       details.appendChild(row);
     }
     content.appendChild(details);
+    appendSecurityPanel(content);
   } else {
     const paragraphs =
       action === "security"
@@ -151,8 +155,8 @@ function showAccountDialog(action) {
               ? "Tu cuenta utiliza autenticación gráfica con una imagen y cinco puntos en un orden específico."
               : "Your account uses graphical authentication with one image and five points in a specific order.",
             window.PasspointsCurrentLanguage === "es"
-              ? "La selección utilizada se conserva solo durante esta sesión en la aplicación."
-              : "The selected pattern is kept only for this session in the app.",
+              ? "El análisis de seguridad se guarda asociado a la contraseña gráfica vigente."
+              : "The security analysis is stored with the current graphical credential.",
           ]
         : [
             window.PasspointsCurrentLanguage === "es"
@@ -164,9 +168,52 @@ function showAccountDialog(action) {
       paragraph.textContent = text;
       content.appendChild(paragraph);
     });
+    if (action === "security") appendSecurityPanel(content);
   }
   dialog.hidden = false;
   dialog.querySelector(".account-dialog-close").focus();
+}
+
+function appendSecurityPanel(content) {
+  const isSpanish = window.PasspointsCurrentLanguage === "es";
+  const state = window.currentUserState?.securityStatus;
+  const panel = document.createElement("section");
+  panel.className = "profile-security";
+  const heading = document.createElement("h3");
+  heading.textContent = isSpanish ? "Evaluación de la contraseña gráfica" : "Graphical-password evaluation";
+  const status = document.createElement("p");
+  status.className = "profile-security-state";
+  status.textContent = state?.status === "strong"
+    ? (isSpanish ? "Contraseña aprobada y segura" : "Password approved and secure")
+    : state?.status === "weak"
+      ? (isSpanish ? "Se recomienda cambiar la contraseña" : "Password change recommended")
+      : (isSpanish ? "Pendiente de evaluación" : "Evaluation pending");
+  panel.append(heading, status);
+  if (state?.evaluated_at) {
+    const evaluated = document.createElement("p");
+    evaluated.textContent = `${isSpanish ? "Última evaluación" : "Last evaluation"}: ${new Intl.DateTimeFormat(isSpanish ? "es" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(state.evaluated_at))}`;
+    panel.appendChild(evaluated);
+  }
+  if (state?.analysis?.explanation) {
+    const analysis = document.createElement("p");
+    analysis.textContent = state.analysis.explanation;
+    panel.appendChild(analysis);
+  }
+  if (state?.status === "pending") {
+    const evaluate = document.createElement("button");
+    evaluate.type = "button";
+    evaluate.dataset.securityAction = "evaluate";
+    evaluate.className = "secondary-button";
+    evaluate.textContent = isSpanish ? "Evaluar seguridad" : "Evaluate security";
+    panel.appendChild(evaluate);
+  }
+  const change = document.createElement("button");
+  change.type = "button";
+  change.dataset.securityAction = "change";
+  change.className = "secondary-button";
+  change.textContent = isSpanish ? "Cambiar contraseña gráfica" : "Change graphical password";
+  panel.appendChild(change);
+  content.appendChild(panel);
 }
 
 function closeAccountDialog() {

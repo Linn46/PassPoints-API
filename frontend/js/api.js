@@ -14,10 +14,10 @@ async function requestJson(url, payload, method = "POST", headers = {}) {
     response = await fetch(url, {
       method,
       headers: {
-        ...(payload ? { "Content-Type": "application/json" } : {}),
+        ...(payload !== undefined ? { "Content-Type": "application/json" } : {}),
         ...headers,
       },
-      ...(payload ? { body: JSON.stringify(payload) } : {}),
+      ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),
     });
   } catch (error) {
     console.error("Passpoints API connection error:", error);
@@ -34,19 +34,9 @@ async function requestJson(url, payload, method = "POST", headers = {}) {
   }
   if (!response.ok) {
     console.error("Passpoints API request failed:", response.status, data);
-
-    // LOG DETALLADO PARA DEPURACIÓN
-    console.log("Detalles del error recibido:", data);
-
-    const detail = Array.isArray(data.errors)
-      ? data.errors
-          .map(({ field, message }) =>
-            [field, message].filter(Boolean).join(": "),
-          )
-          .join("; ")
-      : Array.isArray(data.detail)
-        ? data.detail.map((error) => `${error.loc[1]}: ${error.msg}`).join("; ") // Mejoramos el detalle de Pydantic
-        : (data.message ?? data.detail ?? data.error ?? "request_failed");
+    const detail = Array.isArray(data.detail)
+      ? data.detail.map((entry) => `${entry.loc?.[1] ?? ""}: ${entry.msg}`).join("; ")
+      : (data.message ?? data.detail ?? data.error ?? "request_failed");
     throw new ApiError(response.status, detail);
   }
   return data;
@@ -84,6 +74,7 @@ async function registerAccount(
   points,
   confirmationPoints = null,
   repetitionCount = null,
+  evaluateSecurity = false,
   toleranceMode = "adaptive",
   toleranceRadius = null,
 ) {
@@ -91,8 +82,11 @@ async function registerAccount(
     username,
     email,
     ...authPayload(image, points),
+    evaluate_security: evaluateSecurity,
     tolerance_mode: toleranceMode,
   };
+  if (confirmationPoints?.length) payload.confirmation_points = confirmationPoints;
+  if (repetitionCount !== null) payload.repetition_count = repetitionCount;
   if (toleranceMode === "manual") {
     payload.tolerance_radius = toleranceRadius;
   }
@@ -134,8 +128,79 @@ async function getLoginImageOptions(email, imageIds) {
   });
 }
 
-async function getRepetitionHistory(accessToken) {
-  return requestJson(`${API_ORIGIN}/auth/repetition-history`, undefined, "GET", {
+function authenticatedRequest(url, accessToken, payload, method = "GET") {
+  return requestJson(url, payload, method, {
     Authorization: `Bearer ${accessToken}`,
   });
+}
+
+async function getRepetitionHistory(accessToken) {
+  return authenticatedRequest(
+    `${API_ORIGIN}/auth/repetition-history`,
+    accessToken,
+  );
+}
+
+async function getSecurityStatus(accessToken) {
+  return authenticatedRequest(`${API_ORIGIN}/auth/security-status`, accessToken);
+}
+
+async function evaluateCurrentSecurity(accessToken) {
+  return authenticatedRequest(
+    `${API_ORIGIN}/auth/security-evaluation`,
+    accessToken,
+    {},
+    "POST",
+  );
+}
+
+async function getAuthenticationSummary(accessToken) {
+  return authenticatedRequest(
+    `${API_ORIGIN}/auth/statistics/summary`,
+    accessToken,
+  );
+}
+
+async function getAuthenticationHistory(accessToken, page = 1, pageSize = 20) {
+  const query = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  return authenticatedRequest(
+    `${API_ORIGIN}/auth/statistics/history?${query}`,
+    accessToken,
+  );
+}
+
+async function getAuthenticationTimeline(accessToken, days = 30) {
+  const query = new URLSearchParams({ days: String(days) });
+  return authenticatedRequest(
+    `${API_ORIGIN}/auth/statistics/timeline?${query}`,
+    accessToken,
+  );
+}
+
+async function getAuthenticationAccessErrors(accessToken) {
+  return authenticatedRequest(
+    `${API_ORIGIN}/auth/statistics/access-errors`,
+    accessToken,
+  );
+}
+
+async function changeGraphicalPassword(accessToken, payload) {
+  return authenticatedRequest(
+    `${API_ORIGIN}/auth/change-graphical-password`,
+    accessToken,
+    payload,
+    "POST",
+  );
+}
+
+async function verifyGraphicalCredential(accessToken, image, points) {
+  return authenticatedRequest(
+    `${API_ORIGIN}/auth/verify-graphical-credential`,
+    accessToken,
+    authPayload(image, points),
+    "POST",
+  );
 }

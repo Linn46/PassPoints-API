@@ -16,6 +16,7 @@ function initializeAuth({ onAuthenticated }) {
   const authForm = document.getElementById("auth-form");
   const usernameInput = document.getElementById("username");
   const emailInput = document.getElementById("email");
+  const emailField = document.getElementById("email-field");
   const usernameField = document.getElementById("username-field");
   const registerTab = document.getElementById("register-tab");
   const loginTab = document.getElementById("login-tab");
@@ -52,6 +53,13 @@ function initializeAuth({ onAuthenticated }) {
   const restartPasswordButton = document.getElementById(
     "restart-password-button",
   );
+  const cancelChangePasswordButton = document.getElementById(
+    "cancel-change-password",
+  );
+  const changeEvaluateOption = document.getElementById(
+    "change-evaluate-option",
+  );
+  const authTabs = document.querySelector(".auth-tabs");
   const modalPatternVisual = document.getElementById("modal-pattern-visual");
   const patternModalTitle = document.getElementById("pattern-modal-title");
   const patternModalDescription = document.getElementById(
@@ -137,6 +145,12 @@ function initializeAuth({ onAuthenticated }) {
   let consecutiveSuccesses = 0;
   let lastConfirmation = null;
   let registrationCancellation = null;
+  let changingPassword = false;
+  let changeStage = "current";
+  let currentCredentialProof = null;
+  let newCredentialImage = null;
+  let newCredentialPoints = null;
+  let newCredentialConfirmations = [];
 
   function selectedToleranceRadius() {
     return Number(toleranceRadiusInput.value);
@@ -174,8 +188,10 @@ function initializeAuth({ onAuthenticated }) {
     updateToleranceControls();
     dispatchAuthenticationModeChanged(isRepeatingPassword);
 
-    analysisMethodSelector.hidden = mode !== "register" || isRepeatingPassword;
-    analyzeButton.hidden = mode !== "register" || isRepeatingPassword;
+    analysisMethodSelector.hidden =
+      changingPassword || mode !== "register" || isRepeatingPassword;
+    analyzeButton.hidden =
+      changingPassword || mode !== "register" || isRepeatingPassword;
 
     if (isRepeatingPassword) {
       analysisFeedback.hidden = true;
@@ -184,12 +200,17 @@ function initializeAuth({ onAuthenticated }) {
     // El análisis solo se muestra antes de iniciar las repeticiones.
     const repeatingPassword = Boolean(registrationId);
 
-    analysisMethodSelector.hidden = mode !== "register" || repeatingPassword;
+    analysisMethodSelector.hidden =
+      changingPassword || mode !== "register" || repeatingPassword;
 
-    analyzeButton.hidden = mode !== "register" || repeatingPassword;
+    analyzeButton.hidden =
+      changingPassword || mode !== "register" || repeatingPassword;
 
     analysisFeedback.hidden =
-      mode !== "register" || repeatingPassword || !analysisResult;
+      changingPassword ||
+      mode !== "register" ||
+      repeatingPassword ||
+      !analysisResult;
     if (!registrationId) {
       title.textContent =
         window.PasspointsCurrentLanguage === "es"
@@ -249,7 +270,7 @@ function initializeAuth({ onAuthenticated }) {
     requestFeedback.textContent = "";
   }
   function persistAuthProgress() {
-    if (restoringProgress) return;
+    if (restoringProgress || changingPassword) return;
     const progress = {
       version: 4,
       mode,
@@ -436,6 +457,16 @@ function initializeAuth({ onAuthenticated }) {
           : registrationId
             ? t("repeatPassword")
             : t("savePassword");
+    if (changingPassword) {
+      submitLabel.textContent =
+        changeStage === "current"
+          ? window.PasspointsCurrentLanguage === "es"
+            ? "Confirmar contraseña actual"
+            : "Confirm current password"
+          : window.PasspointsCurrentLanguage === "es"
+            ? "Continuar"
+            : "Continue";
+    }
   }
   function setMode(nextMode) {
     if (pending) return;
@@ -464,8 +495,10 @@ function initializeAuth({ onAuthenticated }) {
       ? t("authViewTitle")
       : t("authViewTitleLogin");
     weakPatterns.hidden = !registering;
-    analysisMethodSelector.hidden = !registering || Boolean(registrationId);
-    analyzeButton.hidden = !registering || Boolean(registrationId);
+    analysisMethodSelector.hidden =
+      changingPassword || !registering || Boolean(registrationId);
+    analyzeButton.hidden =
+      changingPassword || !registering || Boolean(registrationId);
     analysisFeedback.hidden = true;
     hideRequestFeedback();
     updateButtons();
@@ -536,6 +569,16 @@ function initializeAuth({ onAuthenticated }) {
             : registrationId
               ? t("repeatPassword")
               : t("savePassword");
+    if (changingPassword) {
+      submitLabel.textContent =
+        changeStage === "current"
+          ? window.PasspointsCurrentLanguage === "es"
+            ? "Confirmando contraseña actual…"
+            : "Confirming current password…"
+          : window.PasspointsCurrentLanguage === "es"
+            ? "Guardando cambio…"
+            : "Saving change…";
+    }
     updateButtons();
   }
   function showRequestError(error, fallback) {
@@ -568,15 +611,15 @@ function initializeAuth({ onAuthenticated }) {
       requestFeedback.textContent = isSpanish
         ? "El servicio de autenticación no está configurado. Reinicia la API con DATABASE_URL y AUTH_TOKEN_SECRET definidos."
         : "The authentication service is not configured. Restart the API with DATABASE_URL and AUTH_TOKEN_SECRET defined.";
-    else if (
-      mode === "register" &&
-      error.status === 422 &&
-      /weak|déb|pattern/i.test(String(error.message))
-    )
+    else if (error instanceof ApiError) {
+      const detail =
+        error.message && error.message !== "request_failed"
+          ? error.message
+          : fallback;
       requestFeedback.textContent = isSpanish
-        ? "Esta selección presenta un patrón débil. Prueba con otros puntos."
-        : "This selection shows a weak pattern. Please try different points.";
-    else requestFeedback.textContent = fallback;
+        ? `Error de autenticación (${error.status}): ${detail}`
+        : `Authentication error (${error.status}): ${detail}`;
+    } else requestFeedback.textContent = fallback;
   }
   async function runRegistrationAnalysis() {
     if (mode !== "register" || !hasFiveSelectedPoints()) return;
@@ -693,7 +736,10 @@ function initializeAuth({ onAuthenticated }) {
       const item = document.createElement("li");
       const title = document.createElement("strong");
       title.textContent =
-        copy?.title ?? rawPatterns[index] ?? detail.pattern_id ?? t("unknownPattern");
+        copy?.title ??
+        rawPatterns[index] ??
+        detail.pattern_id ??
+        t("unknownPattern");
       item.appendChild(title);
 
       const reason = document.createElement("p");
@@ -734,8 +780,17 @@ function initializeAuth({ onAuthenticated }) {
   }
 
   function normalizePatternId(pattern) {
-    const normalized = String(pattern ?? "").trim().toLowerCase();
-    if (["clustered", "agrupado", "patrón agrupado", "clustered pattern"].includes(normalized))
+    const normalized = String(pattern ?? "")
+      .trim()
+      .toLowerCase();
+    if (
+      [
+        "clustered",
+        "agrupado",
+        "patrón agrupado",
+        "clustered pattern",
+      ].includes(normalized)
+    )
       return "clustered";
     if (["regular", "patrón regular", "regular pattern"].includes(normalized))
       return "regular";
@@ -751,7 +806,7 @@ function initializeAuth({ onAuthenticated }) {
     event.preventDefault();
     if (pending || submitButton.disabled) return;
 
-    if (mode === "register" && !registrationId) {
+    if (mode === "register" && !registrationId && !changingPassword) {
       const isSpanish = window.PasspointsCurrentLanguage === "es";
       const missingFields = [];
       const username = usernameInput.value.trim();
@@ -795,6 +850,11 @@ function initializeAuth({ onAuthenticated }) {
       const image = getImageData();
 
       let result;
+      let recoveredCompletedRegistration = false;
+      if (changingPassword) {
+        await submitCredentialChangeStep(image, points);
+        return;
+      }
       if (mode === "register") {
         if (!registrationId) {
           const progress = await registerAccount(
@@ -804,6 +864,7 @@ function initializeAuth({ onAuthenticated }) {
             points,
             null,
             3,
+            Boolean(analysisResult?.security),
             toleranceMode,
             toleranceMode === "manual" ? selectedToleranceRadius() : null,
           );
@@ -817,9 +878,21 @@ function initializeAuth({ onAuthenticated }) {
           return;
         }
 
-        result = await registerRepetition(registrationId, points);
-        consecutiveSuccesses = result.consecutive_successes;
-        if (!result.completed) {
+        try {
+          result = await registerRepetition(registrationId, points);
+        } catch (error) {
+          if (error.status !== 404 && error.status !== 409) throw error;
+          try {
+            result = await authenticate(emailInput.value.trim(), image, points);
+            recoveredCompletedRegistration = true;
+          } catch {
+            throw error;
+          }
+        }
+        if (!recoveredCompletedRegistration) {
+          consecutiveSuccesses = result.consecutive_successes;
+        }
+        if (!recoveredCompletedRegistration && !result.completed) {
           updateUIForStep();
           persistAuthProgress();
           showConfirmationFeedback(
@@ -857,6 +930,155 @@ function initializeAuth({ onAuthenticated }) {
       setPending(false);
     }
   }
+  function showCredentialChangeStage(stage) {
+    changeStage = stage;
+    const isCurrent = stage === "current";
+    emailField.hidden = true;
+    usernameField.hidden = true;
+    authTabs.hidden = true;
+    changeEvaluateOption.hidden = isCurrent;
+    cancelChangePasswordButton.hidden = false;
+    document.getElementById("view-title").textContent = isCurrent
+      ? window.PasspointsCurrentLanguage === "es"
+        ? "Confirma tu contraseña actual"
+        : "Confirm your current password"
+      : window.PasspointsCurrentLanguage === "es"
+        ? "Registra una nueva contraseña gráfica"
+        : "Set a new graphical password";
+    const stageText = {
+      current:
+        window.PasspointsCurrentLanguage === "es"
+          ? "Selecciona la imagen y repite tu secuencia actual."
+          : "Select your image and repeat your current sequence.",
+      new:
+        window.PasspointsCurrentLanguage === "es"
+          ? "Selecciona una nueva secuencia gráfica."
+          : "Select a new graphical sequence.",
+      confirmation1:
+        window.PasspointsCurrentLanguage === "es"
+          ? "Repite la nueva secuencia por primera vez."
+          : "Repeat the new sequence for the first time.",
+      confirmation2:
+        window.PasspointsCurrentLanguage === "es"
+          ? "Repite la nueva secuencia una última vez."
+          : "Repeat the new sequence one final time.",
+    };
+    selectionHint.textContent = stageText[stage];
+    passwordStageStatus.hidden = false;
+    passwordStageStatus.textContent = stageText[stage];
+    updateButtons();
+  }
+
+  async function submitCredentialChangeStep(image, points) {
+    if (changeStage === "current") {
+      const token = sessionStorage.getItem("passpoints_access_token");
+      if (!token) throw new Error("The authenticated session is unavailable.");
+      await verifyGraphicalCredential(token, image, points);
+      currentCredentialProof = { image, points };
+      document.dispatchEvent(new CustomEvent("reset-points"));
+      showCredentialChangeStage("new");
+      return;
+    }
+    if (changeStage === "new") {
+      newCredentialImage = image;
+      newCredentialPoints = points;
+      newCredentialConfirmations = [];
+      setImageSelectionLocked(true);
+      document.dispatchEvent(new CustomEvent("reset-points"));
+      showCredentialChangeStage("confirmation1");
+      return;
+    }
+    if (!newCredentialImage || image.id !== newCredentialImage.id) {
+      throw new ApiError(
+        422,
+        window.PasspointsCurrentLanguage === "es"
+          ? "Mantén la misma imagen para confirmar la contraseña."
+          : "Use the same image to confirm the password.",
+      );
+    }
+    newCredentialConfirmations.push(points);
+    if (changeStage === "confirmation1") {
+      document.dispatchEvent(new CustomEvent("reset-points"));
+      showCredentialChangeStage("confirmation2");
+      return;
+    }
+    const token = sessionStorage.getItem("passpoints_access_token");
+    if (!token || !currentCredentialProof) {
+      throw new Error("The current graphical credential proof is unavailable.");
+    }
+    try {
+      await changeGraphicalPassword(token, {
+        current_image_id: currentCredentialProof.image.id,
+        current_image_width: currentCredentialProof.image.width,
+        current_image_height: currentCredentialProof.image.height,
+        current_points: currentCredentialProof.points,
+        image_id: newCredentialImage.id,
+        image_width: newCredentialImage.width,
+        image_height: newCredentialImage.height,
+        points: newCredentialPoints,
+        confirmation_points: newCredentialConfirmations,
+        evaluate_security: document.getElementById("change-evaluate-security")
+          .checked,
+      });
+    } catch (error) {
+      newCredentialConfirmations = [];
+      document.dispatchEvent(new CustomEvent("reset-points"));
+      showCredentialChangeStage("confirmation1");
+      throw error;
+    }
+    changingPassword = false;
+    sessionStorage.removeItem("passpoints_access_token");
+    emailInput.readOnly = false;
+    usernameInput.readOnly = false;
+    emailField.hidden = false;
+    authTabs.hidden = false;
+    changeEvaluateOption.hidden = true;
+    cancelChangePasswordButton.hidden = true;
+    setImageSelectionLocked(false);
+    onCredentialChanged?.();
+  }
+
+  function beginCredentialChange() {
+    const state = window.currentUserState;
+    if (!state?.user || !state.image?.id || pending) return;
+    changingPassword = true;
+    sessionStorage.removeItem(AUTH_PROGRESS_KEY);
+    currentCredentialProof = null;
+    newCredentialImage = null;
+    newCredentialPoints = null;
+    newCredentialConfirmations = [];
+    document.getElementById("change-evaluate-security").checked = false;
+    window.showAuthForCredentialChange?.();
+    setMode("register");
+    const currentImageOptions = [
+      state.image.id,
+      ...getImageCatalogIds().filter((imageId) => imageId !== state.image.id),
+    ].slice(0, 5);
+    setRegistrationImageOptions(currentImageOptions);
+    showCredentialChangeStage("current");
+    document.getElementById("view-title").scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
+  function cancelCredentialChange() {
+    changingPassword = false;
+    changeStage = "current";
+    currentCredentialProof = null;
+    newCredentialImage = null;
+    newCredentialPoints = null;
+    newCredentialConfirmations = [];
+    emailField.hidden = false;
+    usernameField.hidden = false;
+    authTabs.hidden = false;
+    changeEvaluateOption.hidden = true;
+    cancelChangePasswordButton.hidden = true;
+    setImageSelectionLocked(false);
+    setMode("register");
+    window.showAuthenticatedHome?.();
+  }
+
   function createModalPattern(pattern) {
     const positions = {
       cluster: [
@@ -934,6 +1156,8 @@ function initializeAuth({ onAuthenticated }) {
   }
   registerTab.addEventListener("click", () => setMode("register"));
   loginTab.addEventListener("click", () => setMode("login"));
+  cancelChangePasswordButton.addEventListener("click", cancelCredentialChange);
+  window.beginCredentialChange = beginCredentialChange;
   window.refreshLanguageUI = function refreshLanguageUI() {
     registerTab.textContent = t("registerTab");
     loginTab.textContent = t("loginTab");
@@ -1037,6 +1261,7 @@ function initializeAuth({ onAuthenticated }) {
     invalidateAnalysis();
     persistAuthProgress();
   });
+  window.addEventListener("pagehide", persistAuthProgress);
   authView.addEventListener("click", (event) => {
     const card = event.target.closest(".pattern-card[data-pattern]");
     if (card) openPatternModal(card.dataset.pattern);

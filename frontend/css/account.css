@@ -179,6 +179,32 @@
   color: var(--text);
   font-size: 12px;
 }
+.profile-security {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.profile-security h3 {
+  color: var(--text);
+  font-size: 14px;
+}
+.profile-security p {
+  margin: 8px 0 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.profile-security-state { font-weight: 700; }
+.change-evaluate-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 14px 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.change-evaluate-option input { margin-top: 2px; accent-color: var(--primary-dark); }
 @media (max-width: 760px) {
   .account-trigger-copy {
     display: none;

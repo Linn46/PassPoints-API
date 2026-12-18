@@ -8,6 +8,12 @@
   </div>
   <div id="account-mount"></div>
 </div>
+<nav class="feed-tabs" role="tablist" aria-label="Panel personal">
+  <button id="feed-tab-main" class="feed-tab is-active" role="tab" type="button" aria-selected="true" aria-controls="feed-panel-main" data-feed-tab="main" data-i18n="feedTabMain">Feed principal</button>
+  <button id="feed-tab-statistics" class="feed-tab" role="tab" type="button" aria-selected="false" aria-controls="feed-panel-statistics" data-feed-tab="statistics" data-i18n="feedTabStatistics">Estadísticas</button>
+  <span class="feed-tab-indicator" aria-hidden="true"></span>
+</nav>
+<section id="feed-panel-main" class="feed-panel is-active" role="tabpanel" aria-labelledby="feed-tab-main">
 <div class="home-layout">
   <div class="home-feed">
     <section class="credential-panel">
@@ -17,10 +23,12 @@
         <p id="credential-description">
           Tu acceso está protegido por una secuencia gráfica personal.
         </p>
-        <div class="credential-state">
+        <div id="credential-security-state" class="credential-state security-pending">
           <span class="status-dot"></span
-          ><strong data-i18n="credentialProtected">Contraseña protegida</strong>
+          ><strong id="credential-security-label">Pendiente de evaluación</strong>
         </div>
+        <p id="credential-security-explanation" class="security-explanation"></p>
+        <p id="last-login-feed" class="last-login-feed">Último inicio de sesión: —</p>
         <div class="credential-sequence">
           <span class="small-label" data-i18n="sequenceLabel"
             >SECUENCIA DE CINCO PUNTOS</span
@@ -31,7 +39,8 @@
           id="security-details-button"
           class="text-action"
           type="button"
-        ></button>
+        >Evaluar seguridad</button>
+        <button id="credential-change-button" class="text-action" type="button">Cambiar contraseña gráfica</button>
       </div>
       <div class="credential-image">
         <img
@@ -192,3 +201,48 @@
     </section>
   </aside>
 </div>
+</section>
+<section id="feed-panel-statistics" class="feed-panel statistics-panel" role="tabpanel" aria-labelledby="feed-tab-statistics" hidden>
+  <section class="statistics-summary" aria-labelledby="statistics-summary-title">
+    <h2 id="statistics-summary-title" data-i18n="statisticsSummary">Resumen de autenticación</h2>
+    <div class="statistics-cards">
+      <article class="statistics-card"><span data-i18n="statisticsTotal">Intentos totales</span><strong id="login-total">—</strong><small id="login-success-rate"></small></article>
+      <article class="statistics-card"><span data-i18n="statisticsSuccesses">Aciertos</span><strong id="login-successes">—</strong></article>
+      <article class="statistics-card"><span data-i18n="statisticsFailures">Fallos</span><strong id="login-failures">—</strong></article>
+    </div>
+    <p id="last-login-summary" class="statistics-last-login">Cargando estadísticas…</p>
+  </section>
+  <div class="statistics-charts">
+    <article class="statistics-card chart-card">
+      <h3 data-i18n="statisticsOutcomes">Aciertos y fallos</h3>
+      <div id="login-outcome-chart" class="chart-empty" data-i18n="statisticsNoAttempts">Aún no hay intentos registrados.</div>
+      <div class="statistics-legend"><span><i class="legend-success"></i>Aciertos</span><span><i class="legend-failure"></i>Fallos</span></div>
+    </article>
+    <article class="statistics-card chart-card">
+      <h3 data-i18n="statisticsTimeline">Evolución temporal</h3>
+      <svg id="login-timeline-chart" class="statistics-chart" viewBox="0 0 640 240" role="img" aria-label="Evolución de intentos exitosos y fallidos"></svg>
+      <div class="statistics-legend"><span><i class="legend-success"></i>Aciertos</span><span><i class="legend-failure"></i>Fallos</span><span><i class="legend-rate"></i>Tasa de éxito</span></div>
+    </article>
+    <article class="statistics-card chart-card">
+      <h3 data-i18n="statisticsErrorsPerAccess">Fallos antes de cada acceso</h3>
+      <svg id="login-errors-chart" class="statistics-chart" viewBox="0 0 640 240" role="img" aria-label="Fallos acumulados antes de accesos exitosos"></svg>
+    </article>
+  </div>
+  <section class="statistics-card registration-history">
+    <h2 data-i18n="registrationAttemptsTitle">Intentos de registro</h2>
+    <p id="registration-attempt-summary" class="statistics-last-login"></p>
+    <div class="table-scroll"><table><thead><tr><th>Intento</th><th>Fecha</th><th>Resultado</th><th>Racha</th></tr></thead><tbody id="registration-attempt-rows"></tbody></table></div>
+    <p id="registration-attempt-empty" class="chart-empty" data-i18n="registrationAttemptsEmpty">No hay intentos de registro detallados disponibles.</p>
+  </section>
+  <section class="statistics-card login-history">
+    <h2 data-i18n="loginHistoryTitle">Historial de inicios de sesión</h2>
+    <div class="table-scroll"><table><thead><tr><th>Fecha y hora</th><th>Resultado</th><th>Fallos antes del acceso</th></tr></thead><tbody id="login-history-rows"></tbody></table></div>
+    <p id="login-history-empty" class="chart-empty" hidden data-i18n="loginHistoryEmpty">No hay intentos de autenticación registrados.</p>
+    <button id="login-history-more" class="secondary-button" type="button" data-i18n="loginHistoryMore">Ver historial completo</button>
+    <div class="history-pagination" id="login-history-pagination" hidden>
+      <button id="login-history-previous" class="secondary-button" type="button" data-i18n="previousPage">Anterior</button>
+      <span id="login-history-page"></span>
+      <button id="login-history-next" class="secondary-button" type="button" data-i18n="nextPage">Siguiente</button>
+    </div>
+  </section>
+</section>
