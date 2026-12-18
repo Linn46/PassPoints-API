@@ -643,6 +643,9 @@ function initializeAuth({ onAuthenticated }) {
     } catch (error) {
       analysisResult = null;
       analysisKey = "";
+      analysisFeedback.hidden = true;
+      analysisFeedback.className = "feedback feedback-analysis";
+      analysisFeedback.replaceChildren();
       showRequestError(
         error,
         "No se pudo analizar la selección. Comprueba la conexión e inténtalo de nuevo.",
