@@ -87,9 +87,39 @@ window.PasspointsTranslations = {
     patternAngularDescription: "Una estructura geométrica ordenada.",
     patternDescription: "Ver más",
     visualBadge: "SEGURIDAD GRÁFICA",
-    visualSummary: "5 puntos",
-    visualSequence: "1 secuencia",
     homeSpace: "ESPACIO PERSONAL",
+    feedTabMain: "Feed principal",
+    feedTabStatistics: "Estadísticas",
+    statisticsSummary: "Resumen de autenticación",
+    statisticsTotal: "Intentos totales",
+    statisticsSuccesses: "Aciertos",
+    statisticsFailures: "Fallos",
+    statisticsOutcomes: "Aciertos y fallos",
+    statisticsTimeline: "Evolución temporal",
+    statisticsErrorsPerAccess: "Fallos antes de cada acceso",
+    statisticsNoAttempts: "Aún no hay intentos registrados.",
+    statisticsNoAccesses: "Aún no hay accesos exitosos.",
+    registrationAttemptsTitle: "Intentos de registro",
+    registrationAttemptsEmpty: "No hay intentos de registro detallados disponibles.",
+    loginHistoryTitle: "Historial de inicios de sesión",
+    loginHistoryEmpty: "No hay intentos de autenticación registrados.",
+    loginHistoryMore: "Ver historial completo",
+    previousPage: "Anterior",
+    nextPage: "Siguiente",
+    securityPending: "Pendiente de evaluación",
+    securityStrong: "Contraseña aprobada y segura",
+    securityWeak: "Se recomienda cambiar la contraseña",
+    evaluateSecurity: "Evaluar seguridad",
+    viewSecurityAnalysis: "Ver análisis de seguridad",
+    lastLoginLabel: "Último inicio de sesión",
+    successRateSuffix: "% de éxito",
+    loginSuccess: "Acceso exitoso",
+    loginFailed: "Fallido",
+    pageLabel: "Página",
+    pageOf: "de",
+    registrationSummaryTotal: "Total",
+    registrationSummarySuccesses: "Aciertos",
+    registrationSummaryFailures: "Fallos",
     homeTitle: "Tu espacio de seguridad gráfica.",
     homeIntro:
       "Explora información, recursos y novedades sobre autenticación gráfica.",
@@ -305,6 +335,38 @@ window.PasspointsTranslations = {
     visualSummary: "5 points",
     visualSequence: "1 sequence",
     homeSpace: "PERSONAL SPACE",
+    feedTabMain: "Main feed",
+    feedTabStatistics: "Statistics",
+    statisticsSummary: "Authentication summary",
+    statisticsTotal: "Total attempts",
+    statisticsSuccesses: "Successful",
+    statisticsFailures: "Failed",
+    statisticsOutcomes: "Successful and failed",
+    statisticsTimeline: "Activity over time",
+    statisticsErrorsPerAccess: "Failures before each access",
+    statisticsNoAttempts: "No authentication attempts recorded yet.",
+    statisticsNoAccesses: "There are no successful accesses yet.",
+    registrationAttemptsTitle: "Registration attempts",
+    registrationAttemptsEmpty: "No detailed registration attempts are available.",
+    loginHistoryTitle: "Sign-in history",
+    loginHistoryEmpty: "No authentication attempts recorded.",
+    loginHistoryMore: "View full history",
+    previousPage: "Previous",
+    nextPage: "Next",
+    securityPending: "Security evaluation pending",
+    securityStrong: "Password approved and secure",
+    securityWeak: "Changing your password is recommended",
+    evaluateSecurity: "Evaluate security",
+    viewSecurityAnalysis: "View security analysis",
+    lastLoginLabel: "Last sign-in",
+    successRateSuffix: "% success rate",
+    loginSuccess: "Successful",
+    loginFailed: "Failed",
+    pageLabel: "Page",
+    pageOf: "of",
+    registrationSummaryTotal: "Total",
+    registrationSummarySuccesses: "Successful",
+    registrationSummaryFailures: "Failed",
     homeTitle: "Your graphical security space.",
     homeIntro:
       "Explore information, resources, and updates about graphical authentication.",
@@ -554,9 +616,22 @@ async function loadRepetitionHistory() {
   const token = sessionStorage.getItem("passpoints_access_token");
   if (!token || !currentUser) return;
   try {
-    const history = await getRepetitionHistory(token);
+    const [history, securityStatus, authenticationSummary, authenticationTimeline, loginHistory, accessErrors] =
+      await Promise.all([
+        getRepetitionHistory(token),
+        getSecurityStatus(token),
+        getAuthenticationSummary(token),
+        getAuthenticationTimeline(token),
+        getAuthenticationHistory(token, 1, 20),
+        getAuthenticationAccessErrors(token),
+      ]);
     if (sessionStorage.getItem("passpoints_access_token") !== token) return;
     currentUser.repetitionHistory = history;
+    currentUser.securityStatus = securityStatus;
+    currentUser.authenticationSummary = authenticationSummary;
+    currentUser.authenticationTimeline = authenticationTimeline;
+    currentUser.loginHistory = loginHistory;
+    currentUser.accessErrors = accessErrors.failed_attempts_before_access;
     window.currentUserState = currentUser;
     renderHome(currentUser);
   } catch (error) {
@@ -570,10 +645,45 @@ async function loadRepetitionHistory() {
   }
 }
 
+async function loadLoginHistoryPage(page) {
+  const token = sessionStorage.getItem("passpoints_access_token");
+  if (!token || !currentUser) return;
+  try {
+    currentUser.loginHistory = await getAuthenticationHistory(token, page, 20);
+    currentUser.accessErrors = (
+      await getAuthenticationAccessErrors(token)
+    ).failed_attempts_before_access;
+    if (sessionStorage.getItem("passpoints_access_token") !== token) return;
+    window.currentUserState = currentUser;
+    renderHome(currentUser);
+  } catch (error) {
+    console.error("Could not load authentication history page:", error);
+  }
+}
+
+async function evaluateCurrentCredential() {
+  const token = sessionStorage.getItem("passpoints_access_token");
+  if (!token || !currentUser) return;
+  try {
+    currentUser.securityStatus = await evaluateCurrentSecurity(token);
+    if (sessionStorage.getItem("passpoints_access_token") !== token) return;
+    window.currentUserState = currentUser;
+    renderHome(currentUser);
+  } catch (error) {
+    console.error("Could not evaluate graphical-password security:", error);
+    const message = document.getElementById("credential-security-explanation");
+    if (message) message.textContent =
+      window.PasspointsCurrentLanguage === "es"
+        ? "No se pudo completar la evaluación. Inténtalo de nuevo."
+        : "The evaluation could not be completed. Please try again.";
+  }
+}
+
 function logout() {
   sessionStorage.removeItem("passpoints_access_token");
   sessionStorage.removeItem(AUTHENTICATED_STATE_KEY);
   sessionStorage.removeItem("passpoints_auth_progress");
+  sessionStorage.removeItem("passpoints-feed-tab");
   currentUser = null;
   window.currentUserState = null;
   closeAccountMenu();
@@ -610,7 +720,7 @@ function restoreAuthenticatedState() {
       !fractionsAreValid ||
       typeof state.user?.id !== "string" ||
       typeof state.user?.username !== "string" ||
-      typeof state.user?.email !== "string" ||
+      (state.user?.email !== null && typeof state.user?.email !== "string") ||
       typeof state.registered !== "boolean"
     )
       throw new Error("Saved authenticated state is incomplete.");
@@ -637,6 +747,17 @@ function restoreAuthenticatedState() {
 }
 
 async function initializeApp() {
+  const savedTheme = localStorage.getItem("passpoints-theme");
+  const preferredTheme = window.matchMedia("(prefers-color-scheme: dark)")
+    .matches
+    ? "dark"
+    : "light";
+  applyTheme(
+    savedTheme === "dark" || savedTheme === "light"
+      ? savedTheme
+      : preferredTheme,
+  );
+
   const languageToggle = document.getElementById("language-toggle");
   if (languageToggle) {
     languageToggle.addEventListener("click", () => {
@@ -657,13 +778,30 @@ async function initializeApp() {
 
   initializeImageSelector();
   initializePointSelector();
-  const restoreForm = initializeAuth({ onAuthenticated: handleAuthenticated });
+  const restoreForm = initializeAuth({
+    onAuthenticated: handleAuthenticated,
+    onCredentialChanged: () => logout(),
+  });
   initializeHome();
-  initializeAccount({ onLogout: logout, onThemeChange: applyTheme });
+  window.loadLoginHistoryPage = loadLoginHistoryPage;
+  window.evaluateSecurityFromFeed = evaluateCurrentCredential;
+  window.startCredentialChange = () => window.beginCredentialChange?.();
+  window.showAuthForCredentialChange = () => showView("auth");
+  window.showAuthenticatedHome = () => showView("home");
+  initializeAccount({
+    onLogout: logout,
+    onThemeChange: applyTheme,
+    onEvaluateSecurity: evaluateCurrentCredential,
+    onChangePassword: () => window.beginCredentialChange?.(),
+  });
   applyLanguageStrings();
   if (restoreAuthenticatedState()) return;
   await restoreForm();
   showView("auth", { scroll: false });
 }
+
+document.getElementById("theme-switch").addEventListener("change", (event) => {
+  applyTheme(event.currentTarget.checked ? "dark" : "light");
+});
 
 document.addEventListener("DOMContentLoaded", initializeApp, { once: true });
